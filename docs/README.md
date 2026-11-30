@@ -37,7 +37,7 @@ Want to get started? Look here first!
 
 As Auxesia is an agent-native documentation platform, there is first-class support for agent skills. Here are the skills that are defined in this repo:
 
-- [Serve Auxesia skill](./skills/serve-auxesia): Read the example skill and download its archive.
+- [Install Auxesia skill](./skills/install-auxesia): Read the example skill and download its archive.
 
 ## Reference
 

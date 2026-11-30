@@ -15,7 +15,7 @@ async fn serves_its_own_documentation_without_diagnostics() {
     let snapshot = render::build(content::build(&root).unwrap()).unwrap();
     assert!(snapshot.warnings.is_empty(), "{:?}", snapshot.warnings);
     assert!(site.pages.contains_key("/getting-started.md"));
-    assert!(site.pages.contains_key("/skills/serve-auxesia"));
+    assert!(site.pages.contains_key("/skills/install-auxesia"));
     assert!(!snapshot.routes.contains_key("/plans/auxesia-v1.md"));
     assert!(!snapshot.routes.contains_key("/plans/"));
     for page in site.pages.values() {
@@ -88,7 +88,7 @@ async fn serves_its_own_documentation_without_diagnostics() {
         ("/", "text/html; charset=utf-8"),
         ("/reference/", "text/html; charset=utf-8"),
         ("/llms.txt", "text/plain; charset=utf-8"),
-        ("/skills/serve-auxesia.skill", "application/zip"),
+        ("/skills/install-auxesia.skill", "application/zip"),
     ] {
         let response = app
             .router()
@@ -104,7 +104,7 @@ async fn serves_its_own_documentation_without_diagnostics() {
             assert!(!html.contains("auxesia-errors"));
         } else if path.ends_with(".skill") {
             let mut zip = zip::ZipArchive::new(std::io::Cursor::new(body)).unwrap();
-            assert!(zip.by_name("serve-auxesia/SKILL.md").is_ok());
+            assert!(zip.by_name("install-auxesia/SKILL.md").is_ok());
             assert!(zip.len() >= 2);
         }
     }

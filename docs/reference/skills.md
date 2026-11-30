@@ -21,7 +21,7 @@ A `description` string gives agents a summary. Auxesia reports a warning without
 docs/
   skills/
     inspect-docs.md
-    serve-auxesia/
+    install-auxesia/
       SKILL.md
       references/
         checks.md
@@ -41,8 +41,8 @@ These names can differ, but a matching name makes the archive easier to use.
 
 ```yaml
 ---
-name: serve-auxesia
-description: Run Auxesia from its Docker image and inspect its documentation responses.
+name: install-auxesia
+description: Use when a user wants to install or deploy Auxesia to serve documentation through Docker, Kubernetes, or an HTTP reverse proxy.
 ---
 ```
 
@@ -52,12 +52,12 @@ With `docs` as the content root, the sample bundle has these routes:
 
 | Route | Response |
 | --- | --- |
-| `/skills/serve-auxesia` | HTML page, or original Markdown with `Accept: text/markdown` |
-| `/skills/serve-auxesia.skill` | Downloadable ZIP archive |
-| `/skills/serve-auxesia/SKILL.md` | Redirect to the canonical `/skills/serve-auxesia` page |
-| `/skills/serve-auxesia/` | Redirect to the canonical page |
-| `/skills/serve-auxesia.md` | Redirect to the canonical page |
-| `/skills/serve-auxesia/references/checks.md` | Raw supporting Markdown |
+| `/skills/install-auxesia` | HTML page, or original Markdown with `Accept: text/markdown` |
+| `/skills/install-auxesia.skill` | Downloadable ZIP archive |
+| `/skills/install-auxesia/SKILL.md` | Redirect to the canonical `/skills/install-auxesia` page |
+| `/skills/install-auxesia/` | Redirect to the canonical page |
+| `/skills/install-auxesia.md` | Redirect to the canonical page |
+| `/skills/install-auxesia/references/checks.md` | Raw supporting Markdown |
 
 A standalone `docs/skills/inspect-docs.md` uses `/skills/inspect-docs` and `/skills/inspect-docs.skill`.
 The `.md` URL redirects to the canonical page for both forms. Folder aliases apply only to bundles.
@@ -67,7 +67,7 @@ The files `skills/index.md` and `skills/README.md` are not skills.
 They supply the page for `/skills/`, as in other folders, and need a `title` string.
 
 Bundle HTML resolves relative links and images against the bundle folder.
-For example, `references/checks.md` becomes `/skills/serve-auxesia/references/checks.md`.
+For example, `references/checks.md` becomes `/skills/install-auxesia/references/checks.md`.
 This also applies to `href` and `src` attributes in raw HTML.
 Fragment links such as `#install`, absolute paths, and URLs with a scheme do not change.
 Markdown responses keep the original source, frontmatter, and relative links.
@@ -78,7 +78,7 @@ They do not include the HTML download link.
 The `.skill` extension identifies a ZIP archive. Every entry uses one top-level folder named after the slug.
 
 ```text
-serve-auxesia/
+install-auxesia/
   SKILL.md
   references/
     checks.md
@@ -124,6 +124,6 @@ ignore:
 
 ## Example bundle
 
-The repository includes a [serve-auxesia skill](/skills/serve-auxesia).
-It runs `ghcr.io/tigrisdata/auxesia`, serves the bundled documentation or a mounted folder, and describes response checks.
-The [download](/skills/serve-auxesia.skill) includes its supporting reference file.
+The repository includes a [install-auxesia skill](/skills/install-auxesia).
+It tells an agent how to install Auxesia with Docker, Kubernetes, or an HTTP reverse proxy, and how to check the responses.
+The [download](/skills/install-auxesia.skill) includes its supporting reference file.
