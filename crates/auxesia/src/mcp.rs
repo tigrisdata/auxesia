@@ -51,7 +51,7 @@ impl ToolHandler for Skills {
                 .annotations(ToolAnnotations::read_only()),
             Tool::new("get_skill")
                 .description("Get the SKILL.md instructions of a skill and the paths of its supporting files.")
-                .with_string_param("name", "Skill slug from list_skills, such as serve-auxesia.", true)
+                .with_string_param("name", "Skill slug from list_skills, such as install-auxesia.", true)
                 .annotations(ToolAnnotations::read_only()),
             Tool::new("read_skill_file")
                 .description("Read one text file from a skill bundle, such as a reference that SKILL.md links to.")

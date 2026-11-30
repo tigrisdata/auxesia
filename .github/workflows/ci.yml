@@ -67,11 +67,11 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/ -o /tmp/index.html
           grep -q '<html' /tmp/index.html
           curl --fail --silent --show-error -H 'Accept: text/markdown' http://127.0.0.1:8080/ -o /tmp/index.md
-          cmp docs/index.md /tmp/index.md
+          cmp docs/README.md /tmp/index.md
           curl --fail --silent --show-error http://127.0.0.1:8080/llms.txt -o /tmp/llms.txt
-          grep -q '/skills/serve-auxesia' /tmp/llms.txt
-          curl --fail --silent --show-error http://127.0.0.1:8080/skills/serve-auxesia.skill -o /tmp/serve-auxesia.skill
-          unzip -t /tmp/serve-auxesia.skill
+          grep -q '/skills/install-auxesia' /tmp/llms.txt
+          curl --fail --silent --show-error http://127.0.0.1:8080/skills/install-auxesia.skill -o /tmp/install-auxesia.skill
+          unzip -t /tmp/install-auxesia.skill
 
   publish:
     name: Publish container image

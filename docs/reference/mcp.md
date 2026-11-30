@@ -38,7 +38,7 @@ All tools have the `readOnlyHint` annotation.
 | `search_docs`     | `query`, optional `limit` and `offset` | JSON with `results` and `total`. Results contain `title`, `url`, and `excerpt`.         |
 | `read_doc`        | `path`                                 | JSON with `title`, canonical `url`, and original `markdown`, including frontmatter.     |
 
-The `name` argument is the skill slug, such as `serve-auxesia`.
+The `name` argument is the skill slug, such as `install-auxesia`.
 The `path` argument is relative to the skill folder, such as `references/checks.md`.
 The `get_skill` result gives the exact `path` values.
 
