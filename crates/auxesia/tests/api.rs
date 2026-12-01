@@ -210,6 +210,21 @@ async fn errors_are_json_with_status_codes() {
             StatusCode::BAD_REQUEST,
             "more than once",
         ),
+        (
+            "/_auxesia/api/search_docs?query=x&limit=&limit=1",
+            StatusCode::BAD_REQUEST,
+            "more than once",
+        ),
+        (
+            "/_auxesia/api/search_docs?query=x&limit=1&limit=",
+            StatusCode::BAD_REQUEST,
+            "more than once",
+        ),
+        (
+            "/_auxesia/api/search_docs?query=x&offset=&offset=",
+            StatusCode::BAD_REQUEST,
+            "more than once",
+        ),
     ] {
         let (actual, body) = api(&app, uri).await;
         assert_eq!(actual, status, "{uri}: {body}");

@@ -39,7 +39,12 @@ pub fn args_from_query(query: &str) -> Result<Args, String> {
     let pairs = serde_urlencoded::from_str::<Vec<(String, String)>>(query)
         .map_err(|e| format!("Invalid query string: {e}"))?;
     let mut args = Args::new();
+    let mut seen = std::collections::HashSet::new();
     for (key, value) in pairs {
+        // Record the name first, so that an empty value also counts as a duplicate.
+        if !seen.insert(key.clone()) {
+            return Err(format!("The {key:?} parameter occurs more than once."));
+        }
         let value = if INTEGER_ARGS.contains(&key.as_str()) {
             // An empty value, as an HTML form sends it, selects the default.
             if value.is_empty() {
@@ -56,9 +61,7 @@ pub fn args_from_query(query: &str) -> Result<Args, String> {
         } else {
             json!(value)
         };
-        if args.insert(key.clone(), value).is_some() {
-            return Err(format!("The {key:?} parameter occurs more than once."));
-        }
+        args.insert(key, value);
     }
     Ok(args)
 }
