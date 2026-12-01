@@ -116,6 +116,7 @@ See [Favicon configuration](/reference/configuration.md#favicon) for the generat
 
 Auxesia generates `/llms.txt` as `text/plain; charset=utf-8`.
 It includes the site title, `llms.header`, agent guidance, documentation links, skill links, and archive links.
+It also has an `API` section that tells agents how to use the [tool API](#tool-api).
 Pages with `index: false` do not appear in this file.
 The source tree cannot define `llms.txt` or files beneath `_auxesia/` because these routes are reserved.
 The `/mcp` and `/mcp/sse` routes are also reserved for the [MCP endpoint](/reference/mcp.md).
@@ -160,6 +161,52 @@ It also includes generated directory listings and skill pages.
 It excludes ignored files, static files, and skill supporting files.
 Directory aliases share one result, which uses the directory URL.
 Result excerpts contain plain text. The browser displays them as text.
+
+## Tool API
+
+Each [MCP tool](/reference/mcp.md#tools) is also an HTTP endpoint at `/_auxesia/api/TOOL`.
+Agents without an MCP client can use these endpoints.
+The endpoints accept `GET` and `HEAD`.
+The tool arguments are query parameters.
+The `limit` and `offset` parameters are integers. All other parameters are strings.
+
+| Route | Parameters | Result |
+| --- | --- | --- |
+| `/_auxesia/api/read_guidance` | None | `title`, `header` (the `llms.header` value), and `guidance`. |
+| `/_auxesia/api/list_skills` | None | An array with the slug, name, description, page URL, and archive URL of each listed skill. |
+| `/_auxesia/api/get_skill` | `name` | The skill summary, the supporting `files`, and the `SKILL.md` text in `instructions`. |
+| `/_auxesia/api/read_skill_file` | `name`, `path` | `name`, `path`, and the file `text`. |
+| `/_auxesia/api/search_docs` | `query`, optional `limit` and `offset` | `results` and `total`, the same as `/_auxesia/search.json`. |
+| `/_auxesia/api/read_doc` | `path` | `title`, canonical `url`, and original `markdown`. |
+
+```sh
+curl --get http://127.0.0.1:8080/_auxesia/api/read_skill_file \
+  --data-urlencode 'name=install-auxesia' --data-urlencode 'path=references/checks.md'
+```
+
+All responses under `/_auxesia/api`, including errors, use `application/json; charset=utf-8`.
+The endpoints use the same rules and the same live snapshot as the MCP tools.
+If a call fails, the response contains `error` and an optional `suggestion`:
+
+| Status | Cause |
+| --- | --- |
+| `400 Bad Request` | An argument is missing or not valid, a parameter occurs more than once, the path is not valid, or a skill file is not UTF-8 text. |
+| `403 Forbidden` | The `Origin` header is not a loopback origin. |
+| `404 Not Found` | The tool, skill, skill file, or page does not exist. |
+| `405 Method Not Allowed` | The method is not `GET` or `HEAD`. The response has `Allow: GET, HEAD`. |
+| `500 Internal Server Error` | The server failed. A changed request does not correct this. |
+
+An empty `limit` or `offset` value selects the default.
+A parameter that occurs more than once returns `400`, even if a value is empty.
+
+A `read_doc` path is a URL, so the query string encodes it a second time.
+The endpoint also accepts a `search_docs` URL without the second encoding.
+In rare cases, the two readings of a path name two different pages.
+Then the endpoint returns `400` and does not select a page.
+To read the page, request its URL with `Accept: text/markdown`.
+
+The tool API uses the same `Origin` check as the [MCP endpoint](/reference/mcp.md#security).
+Requests without an `Origin` header are accepted.
 
 ## URLs and caching
 

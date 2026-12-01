@@ -139,6 +139,7 @@ async fn lists_read_only_tools() {
     assert_eq!(
         names,
         [
+            "read_guidance",
             "list_skills",
             "get_skill",
             "read_skill_file",
@@ -149,6 +150,29 @@ async fn lists_read_only_tools() {
     for tool in tools {
         assert_eq!(tool["annotations"]["readOnlyHint"], true, "{tool}");
     }
+}
+
+#[tokio::test]
+async fn read_guidance_matches_http() {
+    let root = site();
+    let app = App::open(root.path(), false).unwrap();
+    let mut client = Client::connect(app.router()).await;
+    let (texts, error) = client.call("read_guidance", json!({})).await;
+    assert!(!error, "{texts:?}");
+    let mcp: Value = serde_json::from_str(&texts[0]).unwrap();
+    assert_eq!(mcp["guidance"], auxesia::render::GUIDANCE);
+    let res = app
+        .router()
+        .oneshot(
+            Request::get("/_auxesia/api/read_guidance")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let http: Value =
+        serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(mcp, http);
 }
 
 #[tokio::test]

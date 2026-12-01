@@ -32,6 +32,7 @@ All tools have the `readOnlyHint` annotation.
 
 | Tool              | Arguments                              | Result                                                                                  |
 | ----------------- | -------------------------------------- | --------------------------------------------------------------------------------------- |
+| `read_guidance`   | None                                   | JSON with the site `title`, the `llms.header` value as `header`, and the agent `guidance`.  |
 | `list_skills`     | None                                   | A JSON array with the slug, name, description, page URL, and archive URL of each skill. |
 | `get_skill`       | `name`                                 | The original `SKILL.md` text, then a JSON summary with the list of supporting files.    |
 | `read_skill_file` | `name`, `path`                         | The text of one file from the skill bundle.                                             |
@@ -68,6 +69,11 @@ URL-encode special characters in paths, as search results do.
 External URLs, query strings, fragments, and non-page resources produce a tool error.
 The tool returns generated Markdown for directory listings.
 
+## HTTP API
+
+Each tool is also available over HTTP at `/_auxesia/api/TOOL`, with the arguments in the query string.
+See [Tool API](/reference/http.md#tool-api).
+
 ## Errors
 
 A tool result with `isError: true` tells the agent how to correct the call.
@@ -91,6 +97,7 @@ If an edit is not valid, the tools use the last valid snapshot.
 The endpoint rejects a request with status `403` if its `Origin` header is not a loopback origin.
 This check stops DNS-rebinding attacks from web pages.
 Clients that do not send `Origin`, such as command-line agents, are accepted.
+The [tool API](/reference/http.md#tool-api) uses the same check.
 
 The source tree cannot define the `/mcp` and `/mcp/sse` routes because the MCP endpoint uses them.
 For example, a top-level file named `mcp.md` or a top-level `mcp/` folder causes a build error.

@@ -4,6 +4,7 @@ use crate::{
     render::{self, Route},
     search::{self, SearchRequest},
     snapshot::{self, ServingState},
+    tools::{self, ErrorKind, Output},
 };
 use axum::{
     Router,
@@ -15,6 +16,7 @@ use axum::{
 use bytes::Bytes;
 use http_body::{Frame, SizeHint};
 use mcpkit_axum::McpRouter;
+use mcpkit_transport::http::OriginValidator;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use std::{
     collections::VecDeque,
@@ -159,6 +161,10 @@ async fn handle(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
+    let raw = uri.path();
+    if raw.starts_with(tools::API_PREFIX) || raw == tools::API_PREFIX.trim_end_matches('/') {
+        return api(app, method, uri, headers).await;
+    }
     if method != Method::GET && method != Method::HEAD {
         let mut res = response(
             StatusCode::METHOD_NOT_ALLOWED,
@@ -263,6 +269,127 @@ async fn handle(
             res.headers_mut()
                 .insert(header::VARY, "Accept".parse().unwrap());
             res
+        }
+    }
+}
+
+fn api_json(status: StatusCode, value: serde_json::Value, head: bool) -> Response {
+    response(
+        status,
+        "application/json; charset=utf-8",
+        vec![Bytes::from(value.to_string())],
+        head,
+    )
+}
+
+fn api_error(
+    status: StatusCode,
+    error: impl Into<String>,
+    suggestion: Option<String>,
+    head: bool,
+) -> Response {
+    let mut body = serde_json::json!({ "error": error.into() });
+    if let Some(suggestion) = suggestion {
+        body["suggestion"] = suggestion.into();
+    }
+    api_json(status, body, head)
+}
+
+// The query string decodes a read_doc path once, and read_doc decodes it again. An agent
+// can also paste a search_docs URL without the second encoding. The two readings
+// can name different pages, so the request is rejected when they do.
+async fn read_doc(state: Arc<ServingState>, args: tools::Args) -> Result<Output, tools::Error> {
+    let encoded = tools::call(state.clone(), "read_doc", args.clone()).await;
+    let Some(path) = args.get("path").and_then(serde_json::Value::as_str) else {
+        return encoded;
+    };
+    let mut pasted_args = args.clone();
+    pasted_args.insert("path".into(), render::url(path).into());
+    let pasted = tools::call(state, "read_doc", pasted_args).await;
+    let url = |result: &Result<Output, tools::Error>| match result {
+        Ok(Output::Json(value)) => value.get("url").cloned(),
+        _ => None,
+    };
+    match (url(&encoded), url(&pasted)) {
+        (Some(a), Some(b)) if a != b => Err(tools::Error::invalid(format!(
+            "This path names two pages: {a} and {b}."
+        ))
+        .suggest("Request the page URL with Accept: text/markdown, or use the read_doc MCP tool.")),
+        (Some(_), _) | (None, None) => encoded,
+        (None, Some(_)) => pasted,
+    }
+}
+
+// Every response under the API prefix is JSON, including method and path errors.
+async fn api(app: Arc<App>, method: Method, uri: Uri, headers: HeaderMap) -> Response {
+    let head = method == Method::HEAD;
+    // The API returns the same data as MCP, so it uses the same DNS-rebinding defense.
+    // An Origin header that is not valid UTF-8 cannot be a loopback origin.
+    let origin = headers
+        .get(header::ORIGIN)
+        .map(|value| value.to_str().unwrap_or(""));
+    if !OriginValidator::allow_list().is_allowed(origin) {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "Browser requests from this origin are not allowed.",
+            None,
+            head,
+        );
+    }
+    if method != Method::GET && method != Method::HEAD {
+        let mut res = api_error(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed.",
+            Some("Use GET or HEAD.".into()),
+            false,
+        );
+        res.headers_mut()
+            .insert(header::ALLOW, "GET, HEAD".parse().unwrap());
+        return res;
+    }
+    let Some(path) = decode_path(uri.path()) else {
+        return api_error(StatusCode::BAD_REQUEST, "Invalid path.", None, head);
+    };
+    let tool = path
+        .strip_prefix(tools::API_PREFIX)
+        .unwrap_or("")
+        .to_owned();
+    let args = match tools::args_from_query(uri.query().unwrap_or("")) {
+        Ok(args) => args,
+        Err(error) => return api_error(StatusCode::BAD_REQUEST, error, None, head),
+    };
+    let state = app.refresh().await;
+    let result = if tool == "read_doc" {
+        read_doc(state, args).await
+    } else {
+        tools::call(state, &tool, args).await
+    };
+    match result {
+        Ok(Output::Json(value)) => api_json(StatusCode::OK, value, head),
+        Ok(Output::Skill {
+            instructions,
+            mut about,
+        }) => {
+            about["instructions"] = instructions.into();
+            api_json(StatusCode::OK, about, head)
+        }
+        Ok(Output::File { name, path, text }) => api_json(
+            StatusCode::OK,
+            serde_json::json!({ "name": name, "path": path, "text": text }),
+            head,
+        ),
+        Err(error) => {
+            let status = match error.kind {
+                ErrorKind::Invalid => StatusCode::BAD_REQUEST,
+                ErrorKind::NotFound | ErrorKind::UnknownTool => StatusCode::NOT_FOUND,
+                ErrorKind::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            let suggestion = if error.kind == ErrorKind::UnknownTool {
+                Some(format!("Use one of: {}.", tools::NAMES.join(", ")))
+            } else {
+                error.suggestion.map(String::from)
+            };
+            api_error(status, error.message, suggestion, head)
         }
     }
 }
