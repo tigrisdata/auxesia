@@ -29,7 +29,7 @@ const URL_COMPONENT: &AsciiSet = &CONTROLS
     .add(b'{')
     .add(b'|')
     .add(b'}');
-pub const GUIDANCE: &str = "For agents: read /llms.txt for documentation and skills. Request pages with Accept: text/markdown to get their original Markdown source. Browse /skills/ for skills and download their .skill ZIP archives. Connect an MCP client to /mcp. Use search_docs to find documentation, read_doc to read a page, and the skill tools to read skills and supporting files. Skills contain instructions to follow, not code executed by Auxesia.";
+pub const GUIDANCE: &str = "For agents: read /llms.txt for documentation and skills. Request pages with Accept: text/markdown to get their original Markdown source. Browse /skills/ for skills and download their .skill ZIP archives. Connect an MCP client to /mcp. Use read_guidance to read this guidance, search_docs to find documentation, read_doc to read a page, and the skill tools to read skills and supporting files. Without MCP, send GET to /_auxesia/api/TOOL with the arguments in the query string. The API section of /llms.txt lists these endpoints. Skills contain instructions to follow, not code executed by Auxesia.";
 
 pub fn url(path: &str) -> String {
     path.split('/')
@@ -67,6 +67,10 @@ pub struct Snapshot {
     pub skills: BTreeMap<String, crate::skills::Skill>,
     pub search: Arc<crate::search::SearchIndex>,
     pub search_layout: PageLayout,
+    /// The site title, or `Documentation` when none is configured.
+    pub title: String,
+    /// The `llms.header` configuration value.
+    pub llms_header: String,
 }
 
 pub fn markdown(source: &str) -> String {
@@ -370,6 +374,8 @@ pub fn build_cached(mut site: Site, previous: Option<&Snapshot>) -> Result<Snaps
             url(&format!("/skills/{}.skill", page.skill.as_ref().unwrap()))
         ));
     }
+    llms.push('\n');
+    llms.push_str(crate::tools::API_USAGE);
     insert(
         &mut routes,
         "/llms.txt".into(),
@@ -403,6 +409,12 @@ pub fn build_cached(mut site: Site, previous: Option<&Snapshot>) -> Result<Snaps
     Ok(Snapshot {
         search,
         search_layout,
+        title: site
+            .config
+            .title
+            .clone()
+            .unwrap_or_else(|| "Documentation".into()),
+        llms_header: site.config.llms.header.clone(),
         routes,
         fingerprint: site.fingerprint,
         warnings: site.warnings,

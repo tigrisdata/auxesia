@@ -139,6 +139,7 @@ async fn lists_read_only_tools() {
     assert_eq!(
         names,
         [
+            "read_guidance",
             "list_skills",
             "get_skill",
             "read_skill_file",
