@@ -31,6 +31,6 @@ Agents that cannot connect an MCP client must be able to use every MCP tool over
   - `read_skill_file` returns `{name, path, text}`.
 - Every response under `/_auxesia/api`, errors included, is JSON. Errors are `{"error", "suggestion"?}`, with status 400, 403, 404, 405, or 500.
 - The API uses the same loopback `Origin` check as MCP, to stop DNS-rebinding attacks.
-- `read_doc` over HTTP first decodes `path` as an encoded query value. If no page matches, it retries with the value as a pasted `search_docs` URL.
+- `read_doc` over HTTP first decodes `path` as an encoded query value. It also tries the value as a pasted `search_docs` URL. If the two readings name different pages, the request fails with 400.
 - Query parameters are strings. `limit` and `offset` are parsed as nonnegative integers. An empty value selects the default.
 - `GUIDANCE` and the MCP instructions mention the API and `read_guidance`.

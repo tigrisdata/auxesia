@@ -197,9 +197,13 @@ If a call fails, the response contains `error` and an optional `suggestion`:
 | `500 Internal Server Error` | The server failed. A changed request does not correct this. |
 
 An empty `limit` or `offset` value selects the default.
+A parameter that occurs more than once returns `400`, even if a value is empty.
 
 A `read_doc` path is a URL, so the query string encodes it a second time.
 The endpoint also accepts a `search_docs` URL without the second encoding.
+In rare cases, the two readings of a path name two different pages.
+Then the endpoint returns `400` and does not select a page.
+To read the page, request its URL with `Accept: text/markdown`.
 
 The tool API uses the same `Origin` check as the [MCP endpoint](/reference/mcp.md#security).
 Requests without an `Origin` header are accepted.

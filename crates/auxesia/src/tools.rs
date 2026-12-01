@@ -28,7 +28,7 @@ Each MCP tool is also an HTTP endpoint. Send `GET` to `/_auxesia/api/TOOL` and p
 
 All responses are JSON. If a call fails, the response contains `error` and an optional `suggestion`. The status is 400 for a bad argument, 403 for a browser request from a non-loopback origin, 404 for an unknown tool, skill, file, or page, 405 for a method other than GET or HEAD, and 500 for a server fault.
 
-For `read_doc`, you can paste a `url` from `search_docs` into `path` without more encoding.
+For `read_doc`, you can paste a `url` from `search_docs` into `path` without more encoding. If the two readings of `path` find different pages, the response has status 400. Then request the page URL with `Accept: text/markdown`.
 "#;
 
 /// Arguments that the HTTP API parses as integers. Other arguments stay strings.
@@ -120,7 +120,11 @@ impl Error {
         }
     }
 
-    fn suggest(mut self, suggestion: &'static str) -> Self {
+    pub(crate) fn invalid(message: impl Into<String>) -> Self {
+        Self::new(ErrorKind::Invalid, message)
+    }
+
+    pub(crate) fn suggest(mut self, suggestion: &'static str) -> Self {
         self.suggestion = Some(suggestion);
         self
     }

@@ -391,3 +391,43 @@ async fn read_doc_accepts_pasted_and_encoded_urls() {
         assert_eq!(doc["title"], title, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn read_doc_rejects_paths_that_name_two_pages() {
+    let root = site();
+    put(&root, "café.md", "---\ntitle: Unicode\n---\nUnicode");
+    put(&root, "caf%C3%A9.md", "---\ntitle: Percent\n---\nPercent");
+    let app = App::open(root.path(), false).unwrap();
+    // Each value reads as "/caf%C3%A9.md" after query decoding. That is the encoded
+    // form of the Unicode page URL and the literal name of the Percent page.
+    for uri in [
+        "/_auxesia/api/read_doc?path=/caf%25C3%25A9.md",
+        "/_auxesia/api/read_doc?path=%2Fcaf%25C3%25A9.md",
+    ] {
+        let (status, body) = api(&app, uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("two pages"),
+            "{body}"
+        );
+        assert!(
+            body["suggestion"]
+                .as_str()
+                .unwrap()
+                .contains("Accept: text/markdown"),
+            "{body}"
+        );
+    }
+    // Values without this ambiguity still resolve.
+    for (uri, title) in [
+        ("/_auxesia/api/read_doc?path=/caf%C3%A9.md", "Unicode"),
+        (
+            "/_auxesia/api/read_doc?path=%2Fcaf%2525C3%2525A9.md",
+            "Percent",
+        ),
+    ] {
+        let (status, doc) = api(&app, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {doc}");
+        assert_eq!(doc["title"], title, "{uri}");
+    }
+}

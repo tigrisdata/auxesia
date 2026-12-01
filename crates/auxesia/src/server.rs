@@ -295,6 +295,31 @@ fn api_error(
     api_json(status, body, head)
 }
 
+// The query string decodes a read_doc path once, and read_doc decodes it again. An agent
+// can also paste a search_docs URL without the second encoding. The two readings
+// can name different pages, so the request is rejected when they do.
+async fn read_doc(state: Arc<ServingState>, args: tools::Args) -> Result<Output, tools::Error> {
+    let encoded = tools::call(state.clone(), "read_doc", args.clone()).await;
+    let Some(path) = args.get("path").and_then(serde_json::Value::as_str) else {
+        return encoded;
+    };
+    let mut pasted_args = args.clone();
+    pasted_args.insert("path".into(), render::url(path).into());
+    let pasted = tools::call(state, "read_doc", pasted_args).await;
+    let url = |result: &Result<Output, tools::Error>| match result {
+        Ok(Output::Json(value)) => value.get("url").cloned(),
+        _ => None,
+    };
+    match (url(&encoded), url(&pasted)) {
+        (Some(a), Some(b)) if a != b => Err(tools::Error::invalid(format!(
+            "This path names two pages: {a} and {b}."
+        ))
+        .suggest("Request the page URL with Accept: text/markdown, or use the read_doc MCP tool.")),
+        (Some(_), _) | (None, None) => encoded,
+        (None, Some(_)) => pasted,
+    }
+}
+
 // Every response under the API prefix is JSON, including method and path errors.
 async fn api(app: Arc<App>, method: Method, uri: Uri, headers: HeaderMap) -> Response {
     let head = method == Method::HEAD;
@@ -334,20 +359,11 @@ async fn api(app: Arc<App>, method: Method, uri: Uri, headers: HeaderMap) -> Res
         Err(error) => return api_error(StatusCode::BAD_REQUEST, error, None, head),
     };
     let state = app.refresh().await;
-    let mut result = tools::call(state.clone(), &tool, args.clone()).await;
-    // The query string decodes a read_doc path once, and read_doc decodes it again.
-    // An agent can paste a search_docs URL without a second encoding, so try that form too.
-    if tool == "read_doc"
-        && let Err(error) = &result
-        && error.kind == ErrorKind::NotFound
-        && let Some(path) = args.get("path").and_then(serde_json::Value::as_str)
-    {
-        let mut pasted = args.clone();
-        pasted.insert("path".into(), render::url(path).into());
-        if let Ok(output) = tools::call(state, &tool, pasted).await {
-            result = Ok(output);
-        }
-    }
+    let result = if tool == "read_doc" {
+        read_doc(state, args).await
+    } else {
+        tools::call(state, &tool, args).await
+    };
     match result {
         Ok(Output::Json(value)) => api_json(StatusCode::OK, value, head),
         Ok(Output::Skill {
