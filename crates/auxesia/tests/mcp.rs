@@ -153,6 +153,29 @@ async fn lists_read_only_tools() {
 }
 
 #[tokio::test]
+async fn read_guidance_matches_http() {
+    let root = site();
+    let app = App::open(root.path(), false).unwrap();
+    let mut client = Client::connect(app.router()).await;
+    let (texts, error) = client.call("read_guidance", json!({})).await;
+    assert!(!error, "{texts:?}");
+    let mcp: Value = serde_json::from_str(&texts[0]).unwrap();
+    assert_eq!(mcp["guidance"], auxesia::render::GUIDANCE);
+    let res = app
+        .router()
+        .oneshot(
+            Request::get("/_auxesia/api/read_guidance")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let http: Value =
+        serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(mcp, http);
+}
+
+#[tokio::test]
 async fn documentation_search_matches_http_and_reads_original_markdown() {
     let root = site();
     let source = "---\ntitle: Hidden quasar\nindex: false\n---\n# Quasar\nAn exact phrase.";

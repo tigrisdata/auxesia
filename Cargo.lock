@@ -187,6 +187,7 @@ dependencies = [
  "mcpkit-axum",
  "mcpkit-core",
  "mcpkit-server",
+ "mcpkit-transport",
  "mime_guess",
  "percent-encoding",
  "resvg",
