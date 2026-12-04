@@ -163,24 +163,7 @@ pub fn build(
         if !matches!(route, Route::Page { .. }) {
             continue;
         }
-        canonical.insert(path.clone(), path.clone());
-    }
-    for dir in site.dirs.iter().map(|dir| {
-        if dir.is_empty() {
-            "/".to_owned()
-        } else {
-            format!("/{dir}/")
-        }
-    }) {
-        if !canonical.contains_key(&dir) {
-            continue;
-        }
-        if let Some(source) = [format!("{dir}index.md"), format!("{dir}README.md")]
-            .into_iter()
-            .find(|p| site.pages.contains_key(p))
-        {
-            canonical.insert(source, dir);
-        }
+        canonical.insert(path.clone(), render::canonical_path(site, path).to_owned());
     }
     let mut records = Vec::new();
     let mut ids = BTreeMap::new();

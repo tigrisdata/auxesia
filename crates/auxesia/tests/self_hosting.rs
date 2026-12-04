@@ -109,3 +109,104 @@ async fn serves_its_own_documentation_without_diagnostics() {
         }
     }
 }
+
+/// Start with only a homepage and exercise the interfaces it advertises.
+#[tokio::test]
+async fn discovers_tools_and_retrieves_a_published_skill() {
+    use scraper::{Html, Selector};
+    use serde_json::{Value, json};
+    use std::fs;
+
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+    let root = tempfile::tempdir().unwrap();
+    for path in [
+        "README.md",
+        "skills/configure-auxesia/SKILL.md",
+        "skills/use-auxesia-api/SKILL.md",
+        "skills/install-auxesia/SKILL.md",
+        "skills/install-auxesia/references/checks.md",
+    ] {
+        let dest = root.path().join(path);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::copy(docs.join(path), dest).unwrap();
+    }
+    fs::write(
+        root.path().join(".auxesia.yaml"),
+        "title: Auxesia\npublicOrigin: https://docs.example.test\n",
+    )
+    .unwrap();
+    let router = App::open(root.path(), false).unwrap().router();
+    async fn read(router: &axum::Router, request: Request<Body>) -> Vec<u8> {
+        let res = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        res.into_body().collect().await.unwrap().to_bytes().to_vec()
+    }
+    let get = |url: &str| Request::get(url).body(Body::empty()).unwrap();
+    let body = read(&router, get("/")).await;
+    let html = Html::parse_document(std::str::from_utf8(&body).unwrap());
+    let links = html
+        .select(&Selector::parse("[href]").unwrap())
+        .filter_map(|node| node.attr("href"))
+        .collect::<Vec<_>>();
+    let link = |suffix: &str| {
+        links
+            .iter()
+            .find(|url| url.ends_with(suffix))
+            .unwrap_or_else(|| panic!("missing link to {suffix}"))
+            .trim_start_matches("https://docs.example.test")
+    };
+    let spec: Value =
+        serde_json::from_slice(&read(&router, get(link("/openapi.json"))).await).unwrap();
+    let paths = spec["paths"].as_object().unwrap();
+    let operation = |id: &str| {
+        paths
+            .iter()
+            .find(|(_, path)| path["get"]["operationId"] == id)
+            .unwrap()
+            .0
+    };
+    let search: Value = serde_json::from_slice(
+        &read(
+            &router,
+            get(&format!("{}?query=install", operation("search_docs"))),
+        )
+        .await,
+    )
+    .unwrap();
+    assert!(search["total"].as_u64().unwrap() > 0);
+    let skills: Value =
+        serde_json::from_slice(&read(&router, get(operation("list_skills"))).await).unwrap();
+    for slug in ["install-auxesia", "configure-auxesia", "use-auxesia-api"] {
+        let skill = skills
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["slug"] == slug)
+            .unwrap();
+        let bytes = read(&router, get(skill["archive"].as_str().unwrap())).await;
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        assert!(archive.by_name(&format!("{slug}/SKILL.md")).is_ok());
+    }
+
+    let init = json!({"jsonrpc":"2.0","method":"initialize","id":1,"params":{
+        "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"discovery-test","version":"1"}
+    }});
+    let catalog: Value =
+        serde_json::from_slice(&read(&router, get(link("/ard.json"))).await).unwrap();
+    let entry = catalog["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["type"] == "application/mcp-server-card+json")
+        .unwrap();
+    let card_url = url::Url::parse(entry["url"].as_str().unwrap()).unwrap();
+    let card: Value = serde_json::from_slice(&read(&router, get(card_url.path())).await).unwrap();
+    let endpoint = url::Url::parse(card["remotes"][0]["url"].as_str().unwrap()).unwrap();
+    let request = Request::post(endpoint.path())
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(Body::from(init.to_string()))
+        .unwrap();
+    let result: Value = serde_json::from_slice(&read(&router, request).await).unwrap();
+    assert_eq!(result["result"]["serverInfo"]["name"], "auxesia");
+}

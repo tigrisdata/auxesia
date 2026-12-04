@@ -1,7 +1,9 @@
 pub mod config;
 pub mod content;
+mod discovery;
 mod favicon;
 pub mod mcp;
+mod openapi;
 pub mod render;
 pub mod search;
 pub mod server;

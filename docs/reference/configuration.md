@@ -28,6 +28,10 @@ llms:
 | Field | Type | Default | Behavior |
 | --- | --- | --- | --- |
 | `title` | String | Name of the root directory | Site title in the HTML header, metadata, and `/llms.txt`. An empty or whitespace-only title is an error. |
+| `publicOrigin` | Optional URL | None | Public HTTP or HTTPS origin for canonical URLs and generated discovery documents. |
+| `description` | Optional string | None | Site description for homepage metadata. |
+| `publisher` | Optional object | None | Identifies the publisher of the documentation. |
+| `product` | Optional object | None | Describes the documented product and links to its official resources. |
 | `subtitle` | String | Empty string | Text beside the site title in the HTML header. |
 | `footer` | Optional string | Attribution shown below | Markdown rendered in the footer. An empty or whitespace-only string hides the footer. |
 | `stylesheet` | Optional string | None | Path to a custom stylesheet, relative to the root. |
@@ -36,9 +40,28 @@ llms:
 | `llms` | Object | Object with an empty `header` | Configuration for `/llms.txt`. |
 | `llms.header` | String | Empty string | Text after the site title in `/llms.txt`, before the generated guidance. |
 
-Unknown fields are errors at both the top level and inside `llms`.
+Unknown configuration fields are errors at the top level and in nested objects.
 Invalid YAML, invalid field types, and invalid glob patterns are errors.
 An absent configuration file uses all defaults.
+
+## Public origin and identity
+
+The four identity fields are optional. Omit a field or set it to `null` to use its default. If you set `publisher`, supply both `name` and `url`. If you set `product`, supply its `name`. Each resource needs a `kind`, `name`, and `url`. Names must contain at least one non-whitespace character. Publisher and resource URLs must use HTTP or HTTPS and omit credentials.
+
+Set `publicOrigin` to the address from which readers access the site, such as `https://docs.example.com` or `http://localhost:8080`. Use an HTTP or HTTPS origin with an optional trailing slash. Omit user credentials, path segments, the query string, and the fragment. Auxesia uses this configured origin even when a reverse proxy sends requests to a different internal address.
+
+| Field | Meaning |
+| --- | --- |
+| `publisher.name` | Name of the organization that publishes the site. |
+| `publisher.url` | Web address of the publisher. |
+| `product.name` | Display name of the documented product. |
+| `product.keywords` | List of terms that describe the product. Defaults to an empty list. |
+| `product.resources` | List of official product links. Defaults to an empty list. |
+| `product.resources[].kind` | One of `repository`, `openapi`, `mcp`, `sdk`, `cli`, or `listing`. |
+| `product.resources[].name` | Label for the link. |
+| `product.resources[].url` | Absolute HTTP or HTTPS URL of the resource. |
+
+Use `openapi` for a product's API description and `mcp` for its MCP endpoint. Use `listing` for a published directory entry. Auxesia publishes these links without contacting the target servers. See [Publish a discoverable docs site](/discovery.md) for a complete example.
 
 ## Footer
 

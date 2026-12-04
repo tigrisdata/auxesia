@@ -119,7 +119,8 @@ fn scan(root: &Path, now: SystemTime, read: bool) -> Capture {
         Ok(_) => match fs::read(&config_path) {
             Ok(bytes) => {
                 hash.update(&bytes);
-                match serde_yaml_ng::from_slice(&bytes) {
+                let yaml = serde_yaml_ng::Deserializer::from_slice(&bytes);
+                match serde_path_to_error::deserialize(yaml) {
                     Ok(config) => out.config = config,
                     Err(e) => out.errors.push(format!(".auxesia.yaml: {e}")),
                 }

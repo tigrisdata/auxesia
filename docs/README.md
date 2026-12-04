@@ -31,6 +31,7 @@ Want to get started? Look here first!
 - [Get started](./getting-started.md): Run this site, install Auxesia, and create a documentation folder.
 - [Write pages](./authoring.md): Add frontmatter, links, assets, and directory pages.
 - [Deploy with Docker](./deployment.md): Build an image and serve a mounted documentation folder.
+- [Publish a discoverable docs site](./discovery.md): Configure a public origin and find the documentation tools.
 - [MCP clients](./mcp.md): Add this website's MCP server to your AI agent and why you would want to do that.
 
 ## Skills
@@ -38,6 +39,8 @@ Want to get started? Look here first!
 As Auxesia is an agent-native documentation platform, there is first-class support for agent skills. Here are the skills that are defined in this repo:
 
 - [Install Auxesia skill](./skills/install-auxesia): Read the example skill and download its archive.
+- [Configure Auxesia](./skills/configure-auxesia) to set site metadata, publication rules, and discovery URLs.
+- [Use the Auxesia API](./skills/use-auxesia-api) to search documentation, read pages, and retrieve skills.
 
 ## Reference
 

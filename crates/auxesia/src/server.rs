@@ -191,12 +191,20 @@ async fn handle(
         return search_response(state, &path, uri.query().unwrap_or(""), head).await;
     }
     let Some(route) = state.snapshot.routes.get(&path) else {
-        return response(
+        let (content_type, body): (_, &[u8]) = if preferred_markdown(&headers) == Some(true) {
+            ("text/markdown; charset=utf-8", b"# Page not found\n\nVisit the [documentation homepage](/) or browse the [documentation index](/llms.txt).\n")
+        } else {
+            ("text/plain", b"Not found\n")
+        };
+        let mut res = response(
             StatusCode::NOT_FOUND,
-            "text/plain",
-            vec![Bytes::from_static(b"Not found\n")],
+            content_type,
+            vec![Bytes::from_static(body)],
             head,
         );
+        res.headers_mut()
+            .insert(header::VARY, HeaderValue::from_static("Accept"));
+        return res;
     };
     match route {
         Route::Redirect(target) => {
@@ -216,6 +224,12 @@ async fn handle(
             download,
         } => {
             let mut res = response(StatusCode::OK, content_type, vec![shared(bytes)], head);
+            if path == crate::discovery::ARD_PATH {
+                res.headers_mut().insert(
+                    header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                    HeaderValue::from_static("*"),
+                );
+            }
             if let Some(name) = download {
                 res.headers_mut()
                     .insert(header::CONTENT_DISPOSITION, attachment(name));
@@ -223,13 +237,7 @@ async fn handle(
             res
         }
         Route::Page { html, markdown } => {
-            let accept = headers
-                .get_all(header::ACCEPT)
-                .iter()
-                .filter_map(|v| v.to_str().ok())
-                .collect::<Vec<_>>()
-                .join(",");
-            let mut res = match negotiate(&accept) {
+            let mut res = match preferred_markdown(&headers) {
                 Some(true) => response(
                     StatusCode::OK,
                     "text/markdown; charset=utf-8",
@@ -271,6 +279,16 @@ async fn handle(
             res
         }
     }
+}
+
+fn preferred_markdown(headers: &HeaderMap) -> Option<bool> {
+    let accept = headers
+        .get_all(header::ACCEPT)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect::<Vec<_>>()
+        .join(",");
+    negotiate(&accept)
 }
 
 fn api_json(status: StatusCode, value: serde_json::Value, head: bool) -> Response {

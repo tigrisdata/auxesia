@@ -376,6 +376,22 @@ pub fn build_cached(mut site: Site, previous: Option<&Snapshot>) -> Result<Snaps
     }
     llms.push('\n');
     llms.push_str(crate::tools::API_USAGE);
+    llms.push_str("\n## Documentation tools\n\n");
+    for (label, path) in documentation_tools(&site) {
+        llms.push_str(&format!("- [{label}]({path})\n"));
+    }
+    if let Some(product) = &site.config.product
+        && !product.resources.is_empty()
+    {
+        llms.push_str(&format!("\n## {} resources\n\n", md_label(&product.name)));
+        for resource in &product.resources {
+            llms.push_str(&format!(
+                "- [{}](<{}>)\n",
+                md_label(&resource.name),
+                resource.url
+            ));
+        }
+    }
     insert(
         &mut routes,
         "/llms.txt".into(),
@@ -386,6 +402,7 @@ pub fn build_cached(mut site: Site, previous: Option<&Snapshot>) -> Result<Snaps
         },
         &mut errors,
     );
+    crate::discovery::publish(&mut site, &skills, previous, &mut routes, &mut errors);
     // The MCP endpoint answers these paths before the documentation routes.
     for path in crate::mcp::ROUTES {
         if routes.contains_key(path) {
@@ -437,10 +454,65 @@ fn discovery_entry(path: &str, page: &Page) -> String {
 
 /// Returns the page that supplies the directory route `dir` (ending in `/`):
 /// `index.md` takes precedence over `README.md`.
-fn directory_page<'a>(site: &'a Site, dir: &str) -> Option<(&'a String, &'a Page)> {
+pub(crate) fn directory_page<'a>(site: &'a Site, dir: &str) -> Option<(&'a String, &'a Page)> {
     ["index.md", "README.md"]
         .iter()
         .find_map(|name| site.pages.get_key_value(&format!("{dir}{name}")))
+}
+
+/// Canonical route for a page, including the selected source of a directory landing page.
+pub(crate) fn canonical_path<'a>(site: &Site, path: &'a str) -> &'a str {
+    if let Some(dir) = path
+        .strip_suffix("index.md")
+        .or_else(|| path.strip_suffix("README.md"))
+        && dir.ends_with('/')
+        && directory_page(site, dir).is_some_and(|(source, _)| source == path)
+    {
+        return dir;
+    }
+    path
+}
+
+fn documentation_tools(site: &Site) -> Vec<(&'static str, &'static str)> {
+    let mut links = vec![
+        ("Documentation API (OpenAPI)", "/_auxesia/openapi.json"),
+        ("Documentation MCP server", "/mcp"),
+    ];
+    if site.config.public_origin.is_some() {
+        links.extend([
+            ("Agent resource catalog", "/.well-known/ard.json"),
+            ("MCP server card", "/mcp/server-card.json"),
+            ("Agent skills index", "/.well-known/agent-skills/index.json"),
+            ("Sitemap", "/sitemap.xml"),
+        ]);
+    }
+    links
+}
+
+fn homepage_metadata(site: &Site, site_title: &str) -> Markup {
+    use serde_json::json;
+    let config = &site.config;
+    let mut metadata =
+        json!({"@context": "https://schema.org", "@type": "WebSite", "name": site_title});
+    if let Some(description) = &config.description {
+        metadata["description"] = json!(description);
+    }
+    if let Some(origin) = &config.public_origin {
+        metadata["url"] = json!(format!("{origin}/"));
+    }
+    if let Some(publisher) = &config.publisher {
+        metadata["publisher"] =
+            json!({"@type": "Organization", "name": publisher.name, "url": publisher.url});
+    }
+    if let Some(product) = &config.product {
+        metadata["about"] = json!({"@type": "Product", "name": product.name});
+        if !product.keywords.is_empty() {
+            metadata["keywords"] = json!(product.keywords);
+        }
+    }
+    // Script content uses HTML raw text parsing, including inside JSON strings.
+    let json = metadata.to_string().replace('<', "\\u003c");
+    html! { script type="application/ld+json" { (PreEscaped(json)) } }
 }
 
 pub(crate) fn insert(
@@ -578,7 +650,7 @@ pub struct PageLayout {
     header: Markup,
     navigation: Markup,
     footer: Markup,
-    guidance: bool,
+    homepage: Option<Markup>,
 }
 
 impl PageLayout {
@@ -593,7 +665,7 @@ impl PageLayout {
                         (self.navigation)
                         main id="main" {
                             (body)
-                            @if self.guidance { div style="display: none" { (GUIDANCE) } }
+                            @if let Some(homepage) = &self.homepage { (homepage) }
                         }
                     }
                     (self.footer)
@@ -622,6 +694,13 @@ fn page_layout(site: &Site, path: &str, title: &str, description: Option<&str>) 
     } else {
         format!("{title} — {site_title}")
     };
+    let home = path == "/";
+    let canonical = canonical_path(site, path);
+    let description = if home {
+        description.or(site.config.description.as_deref())
+    } else {
+        description
+    };
     let head = html! {
         meta charset="utf-8";
         meta name="viewport" content="width=device-width, initial-scale=1";
@@ -632,6 +711,17 @@ fn page_layout(site: &Site, path: &str, title: &str, description: Option<&str>) 
         @if let Some(description) = description {
             meta name="description" content=(description);
             meta property="og:description" content=(description);
+        }
+        @if let Some(origin) = &site.config.public_origin
+            && path != crate::search::HTML_PATH {
+            link rel="canonical" href=(format!("{origin}{}", url(canonical)));
+        }
+        @if home {
+            link rel="service-desc" type="application/json" href="/_auxesia/openapi.json";
+            @if site.config.public_origin.is_some() {
+                link rel="ard" type="application/json" href="/.well-known/ard.json";
+            }
+            (homepage_metadata(site, site_title))
         }
         link rel="stylesheet" href="/_auxesia/style.css";
         script src="/_auxesia/search.js" defer {}
@@ -672,6 +762,24 @@ fn page_layout(site: &Site, path: &str, title: &str, description: Option<&str>) 
         header,
         navigation,
         footer,
-        guidance: path == "/",
+        homepage: home.then(|| {
+            html! {
+                @if let Some(product) = &site.config.product && !product.resources.is_empty() {
+                    section {
+                        h2 { (&product.name) " resources" }
+                        ul { @for resource in &product.resources {
+                            li { a href=(&resource.url) { (&resource.name) } }
+                        } }
+                    }
+                }
+                section {
+                    h2 { "Documentation tools" }
+                    ul { @for (label, href) in documentation_tools(site) {
+                        li { a href=(href) { (label) } }
+                    } }
+                }
+                div style="display: none" { (GUIDANCE) }
+            }
+        }),
     }
 }

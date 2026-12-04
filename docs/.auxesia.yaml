@@ -1,5 +1,16 @@
 title: Auxesia
 subtitle: Markdown documentation and downloadable skills
+description: Serve Markdown documentation and downloadable skills from a local folder.
+publisher:
+  name: Tigris
+  url: https://www.tigrisdata.com
+product:
+  name: Auxesia
+  keywords: [documentation server, agent skills]
+  resources:
+    - kind: repository
+      name: Auxesia source code
+      url: https://github.com/tigrisdata/auxesia
 ignore:
   - plans/**
 favicon: static/logo.svg
