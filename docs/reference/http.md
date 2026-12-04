@@ -60,7 +60,7 @@ A `HEAD` response has the same status and representation headers as `GET`, with 
 Its `Content-Length` describes the corresponding `GET` body.
 Other methods return `405 Method Not Allowed` with `Allow: GET, HEAD`.
 
-Unknown routes return `404 Not Found`.
+Unknown documentation routes return `404 Not Found`. When Markdown wins content negotiation, the error body links to `/` and `/llms.txt`. These responses include `Vary: Accept`.
 Invalid percent escapes, invalid UTF-8 paths, and unsafe path components return `400 Bad Request`.
 Unsafe components include `.` and `..`, or decoded slashes, backslashes, and null characters.
 
@@ -123,6 +123,31 @@ The `/mcp` and `/mcp/sse` routes are also reserved for the [MCP endpoint](/refer
 
 Root HTML contains hidden agent guidance about `/llms.txt`, Markdown requests, skills, downloads, and the MCP endpoint.
 The guidance does not appear in the original Markdown response.
+
+### Discovery documents
+
+The homepage and `/llms.txt` link to the documentation tools. With `publicOrigin` set, Auxesia adds absolute canonical links to documentation HTML. The homepage exposes configured site and product metadata as JSON-LD.
+
+| Route | Media type | Contents |
+| --- | --- | --- |
+| `/_auxesia/openapi.json` | `application/json` | OpenAPI 3.1 description of the six read-only HTTP tools. Available with the default configuration. |
+| `/.well-known/ard.json` | `application/json` | Catalog of supported resources for agents. |
+| `/mcp/server-card` and `/mcp/server-card.json` | `application/json` | Identity, version, and connection address of the documentation MCP server. |
+| `/.well-known/agent-skills/index.json` | `application/json` | Index of published skills with retrieval links. |
+| `/sitemap.xml` | `application/xml` | Absolute canonical URLs of listed pages, directory landing pages, and skills. |
+| `/robots.txt` | `text/plain` | Crawler instructions with the sitemap URL. |
+
+Set `publicOrigin` to generate the catalog, server card, skill index, sitemap, and crawler instructions. Auxesia serves an eligible source `robots.txt` or `sitemap.xml` at the root in preference to the generated response. When you supply `robots.txt`, include your own `Sitemap:` directive.
+
+The skill index uses version 0.2.0 of the Agent Skills Discovery format. To include a listed skill, set the frontmatter `name` to its slug. Use 1 to 64 lowercase ASCII letters, digits, or hyphens. Put hyphens between letters or digits and use only one hyphen at a time. Supply a description of 1 to 1024 characters. A skill that does not meet these conditions can still be read through the existing skill routes and tools.
+
+The index links to `/_auxesia/agent-skills/SLUG/SKILL.md` for a skill without supporting files. For a skill with supporting files, it links to `/_auxesia/agent-skills/SLUG.zip`. This ZIP has `SKILL.md` at the archive root. The existing `/skills/SLUG.skill` download keeps its enclosing skill folder.
+
+The generated sitemap omits aliases, static files, downloads, and pages with `index: false`. Each absolute URL must contain fewer than 2,048 characters. A generated sitemap can contain up to 50,000 URLs and 52,428,800 bytes (50 MiB). If a generated sitemap exceeds a limit, Auxesia rejects the candidate snapshot. Supply your own `sitemap.xml` to override the generator. For a large site, publish a sitemap index at this path and put the individual sitemaps beside it. Use their absolute URLs in the index.
+
+Both server-card paths serve the same JSON document. An MCP client can append `/server-card` to the documentation MCP endpoint to retrieve its card.
+
+Auxesia generates the specific discovery URLs under `/.well-known/`. Source files in dot-prefixed directories remain excluded.
 
 ## Search
 
@@ -210,7 +235,7 @@ Requests without an `Origin` header are accepted.
 
 ## URLs and caching
 
-Generated navigation, stylesheet, discovery, and download URLs are root-relative.
+Generated navigation, stylesheet, and download links are root-relative. The public discovery documents use the configured `publicOrigin`.
 Auxesia does not rewrite URLs in the Markdown body.
 Relative body URLs resolve against the page URL in the browser.
 A bundle page adds a base URL of `/skills/SLUG/` for its supporting files.
