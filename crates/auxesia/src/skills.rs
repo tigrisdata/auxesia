@@ -80,7 +80,10 @@ pub fn publish(
             .filter(|a| a.fingerprint == fingerprint)
         {
             Some(archive) => archive.clone(),
-            None => match pack(slug, &entries) {
+            None => match pack(
+                &format!("{slug}/"),
+                entries.iter().map(|(path, file)| (path, *file)),
+            ) {
                 Ok(bytes) => Archive {
                     fingerprint,
                     bytes: bytes.into(),
@@ -119,14 +122,17 @@ pub fn publish(
     (archives, skills)
 }
 
-fn pack(slug: &str, entries: &BTreeMap<String, &File>) -> Result<Vec<u8>, zip::result::ZipError> {
+pub(crate) fn pack<'a>(
+    prefix: &str,
+    entries: impl IntoIterator<Item = (&'a String, &'a File)>,
+) -> Result<Vec<u8>, zip::result::ZipError> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     for (path, file) in entries {
         let options = SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated)
             .last_modified_time(zip::DateTime::default())
             .unix_permissions(if file.executable { 0o755 } else { 0o644 });
-        writer.start_file(format!("{slug}/{path}"), options)?;
+        writer.start_file(format!("{prefix}{path}"), options)?;
         writer.write_all(&file.bytes)?;
     }
     Ok(writer.finish()?.into_inner())

@@ -1112,3 +1112,56 @@ async fn sidebar_expands_ancestors_and_marks_directory_aliases_current() {
         assert!(!nav.contains(">.</a>") && !nav.contains(">..</a>"));
     }
 }
+
+#[tokio::test]
+async fn missing_document_negotiates_markdown_and_preserves_head() {
+    let root = TempDir::new().unwrap();
+    let app = App::open(root.path(), false).unwrap();
+    let accept = Some("text/html;q=0.2, text/markdown");
+    let (status, headers, body) = request(&app, "/missing", accept, "GET").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(headers["content-type"], "text/markdown; charset=utf-8");
+    assert_eq!(headers["vary"], "Accept");
+    let markdown = String::from_utf8(body).unwrap();
+    assert!(markdown.contains("](/llms.txt)") && markdown.contains("](/)"));
+    let (status, head_headers, body) = request(&app, "/missing", accept, "HEAD").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(head_headers, headers);
+    assert!(body.is_empty());
+    let (_, headers, _) = request(&app, "/missing", Some("text/markdown;q=0"), "GET").await;
+    assert_ne!(headers["content-type"], "text/markdown; charset=utf-8");
+}
+
+#[tokio::test]
+async fn discovery_routes_serve_get_and_head_from_the_same_snapshot() {
+    let root = TempDir::new().unwrap();
+    put(
+        &root,
+        ".auxesia.yaml",
+        "publicOrigin: https://docs.example.test",
+    );
+    let app = App::open(root.path(), false).unwrap();
+    for (path, media_type) in [
+        ("/.well-known/ard.json", "application/json"),
+        ("/mcp/server-card.json", "application/json"),
+        ("/.well-known/agent-skills/index.json", "application/json"),
+        ("/_auxesia/openapi.json", "application/json"),
+        ("/sitemap.xml", "application/xml"),
+        ("/robots.txt", "text/plain"),
+    ] {
+        let (status, headers, body) = request(&app, path, None, "GET").await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(
+            headers["content-type"].to_str().unwrap().split(';').next(),
+            Some(media_type)
+        );
+        assert_eq!(headers["content-length"], body.len().to_string());
+        if path == "/.well-known/ard.json" {
+            assert_eq!(headers["access-control-allow-origin"], "*");
+        }
+        let (status, head_headers, body) = request(&app, path, None, "HEAD").await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(headers, head_headers, "{path}");
+        assert!(body.is_empty());
+    }
+}

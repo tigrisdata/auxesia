@@ -45,39 +45,44 @@ impl ServerHandler for Skills {
     }
 }
 
+/// Shared input contract for the MCP listing and the HTTP API description.
+pub(crate) fn tool_definitions() -> Vec<Tool> {
+    vec![
+        Tool::new("read_guidance")
+            .description("Read the agent guidance of this documentation site: its title, the site author's introduction, and how to use its pages, skills, MCP tools, and HTTP API.")
+            .input_schema(json!({ "type": "object", "properties": {} }))
+            .annotations(ToolAnnotations::read_only()),
+        Tool::new("list_skills")
+            .description("List the skills that this documentation site publishes, with their names, descriptions, and URLs.")
+            .input_schema(json!({ "type": "object", "properties": {} }))
+            .annotations(ToolAnnotations::read_only()),
+        Tool::new("get_skill")
+            .description("Get the SKILL.md instructions of a skill and the paths of its supporting files.")
+            .with_string_param("name", "Skill slug from list_skills, such as install-auxesia.", true)
+            .annotations(ToolAnnotations::read_only()),
+        Tool::new("read_skill_file")
+            .description("Read one text file from a skill bundle, such as a reference that SKILL.md links to.")
+            .with_string_param("name", "Skill slug from list_skills.", true)
+            .with_string_param("path", "File path relative to the skill folder, as get_skill lists it.", true)
+            .annotations(ToolAnnotations::read_only()),
+        Tool::new("search_docs")
+            .description("Search all published documentation, including hidden pages. All words and double-quoted phrases must match. Returns titles, URLs, excerpts, and a total count. Use read_doc to read a result.")
+            .input_schema(json!({"type":"object", "required":["query"], "properties": {
+                "query":{"type":"string", "maxLength":512},
+                "limit":{"type":"integer", "minimum":1, "maximum":50, "default":10},
+                "offset":{"type":"integer", "minimum":0, "default":0}
+            }}))
+            .annotations(ToolAnnotations::read_only()),
+        Tool::new("read_doc")
+            .description("Read a published documentation page as original Markdown, with its title and canonical URL. Accepts a site-relative URL from search_docs or a known page alias. Does not read assets or skill supporting files.")
+            .with_string_param("path", "Site-relative page URL, such as /getting-started.md.", true)
+            .annotations(ToolAnnotations::read_only()),
+    ]
+}
+
 impl ToolHandler for Skills {
     async fn list_tools(&self, _: &Context<'_>) -> Result<Vec<Tool>, McpError> {
-        Ok(vec![
-            Tool::new("read_guidance")
-                .description("Read the agent guidance of this documentation site: its title, the site author's introduction, and how to use its pages, skills, MCP tools, and HTTP API.")
-                .input_schema(json!({ "type": "object", "properties": {} }))
-                .annotations(ToolAnnotations::read_only()),
-            Tool::new("list_skills")
-                .description("List the skills that this documentation site publishes, with their names, descriptions, and URLs.")
-                .input_schema(json!({ "type": "object", "properties": {} }))
-                .annotations(ToolAnnotations::read_only()),
-            Tool::new("get_skill")
-                .description("Get the SKILL.md instructions of a skill and the paths of its supporting files.")
-                .with_string_param("name", "Skill slug from list_skills, such as install-auxesia.", true)
-                .annotations(ToolAnnotations::read_only()),
-            Tool::new("read_skill_file")
-                .description("Read one text file from a skill bundle, such as a reference that SKILL.md links to.")
-                .with_string_param("name", "Skill slug from list_skills.", true)
-                .with_string_param("path", "File path relative to the skill folder, as get_skill lists it.", true)
-                .annotations(ToolAnnotations::read_only()),
-            Tool::new("search_docs")
-                .description("Search all published documentation, including hidden pages. All words and double-quoted phrases must match. Returns titles, URLs, excerpts, and a total count. Use read_doc to read a result.")
-                .input_schema(json!({"type":"object", "required":["query"], "properties": {
-                    "query":{"type":"string", "maxLength":512},
-                    "limit":{"type":"integer", "minimum":1, "maximum":50, "default":10},
-                    "offset":{"type":"integer", "minimum":0, "default":0}
-                }}))
-                .annotations(ToolAnnotations::read_only()),
-            Tool::new("read_doc")
-                .description("Read a published documentation page as original Markdown, with its title and canonical URL. Accepts a site-relative URL from search_docs or a known page alias. Does not read assets or skill supporting files.")
-                .with_string_param("path", "Site-relative page URL, such as /getting-started.md.", true)
-                .annotations(ToolAnnotations::read_only()),
-        ])
+        Ok(tool_definitions())
     }
 
     async fn call_tool(
